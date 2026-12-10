@@ -1,154 +1,337 @@
-# Customer Churn Prediction
+# Customer Churn Prediction with Cost-Based Decision Optimisation
 
-A production-style machine learning pipeline that predicts which telecom customers are likely to churn, using cost-based decision thresholds to align model behavior with real business economics.
+**End-to-End Machine Learning Engineering | Python | Scikit-learn | XGBoost | FastAPI | MLflow | Docker**
 
-## Overview
+## 1. Project Overview
 
-This project trains and compares two classifiers (Logistic Regression and XGBoost) on the IBM Telco Customer Churn dataset, then selects a decision threshold that minimizes total business cost -- not just a generic metric like accuracy or F1. The result: a model whose predictions are tuned to how expensive it actually is to lose a customer vs. wasting a retention offer on someone who was never going to leave.
+Customer churn is a major challenge for telecom companies. Identifying customers who are likely to leave helps businesses take proactive steps to improve customer retention.
 
-## Dataset
+This project demonstrates an end-to-end machine learning pipeline that:
 
-**Source:** [IBM Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) (Kaggle)
-7,043 customers, 19 features (contract type, tenure, monthly charges, internet service, payment method, etc.), binary churn label.
+- Predicts whether a telecom customer is likely to churn.
+- Generates churn probabilities for individual customers.
+- Compares Logistic Regression and XGBoost models.
+- Selects decision thresholds based on estimated business costs.
+- Tracks experiments and model performance using MLflow.
+- Validates incoming customer data before prediction.
+- Monitors changes in incoming data.
+- Serves predictions through a FastAPI application.
+- Packages the application using Docker.
 
-## Project Structure
-customer_churn_prediction/
-|-- data/
-| |-- raw/ # original Kaggle CSV
-| |-- processed/ # cleaned data, train/test splits, scaler
-|-- models/ # trained model, baseline stats, comparison metrics
-|-- src/
-| |-- data/make_dataset.py # load + clean raw data
-| |-- data/validate.py # input validation
-| |-- features/build_features.py # encode, scale, split
-| |-- models/
-| | |-- train_model.py # train + cost-optimal threshold tuning + MLflow logging
-| | |-- predict_model.py # inference on new customers, with validation + drift check
-| |-- monitoring.py # drift detection
-| |-- api.py # FastAPI serving layer
-|-- tests/ # unit tests
-|-- .github/workflows/ # CI: lint + test on every push
-|-- Dockerfile # 3-stage containerized pipeline (Chainguard base, test-gated)
-|-- configs/base.yaml # pipeline configuration
-## Setup
+**The objective:** build a practical machine learning solution that connects customer churn predictions with business retention decisions.
 
-```bash
-python -m venv venv
-.\venv\Scripts\Activate.ps1        # Windows
-pip install -r requirements.txt
+## 2. Business Problem
+
+Customer churn directly affects telecom revenue and long-term customer relationships.
+
+Businesses face three important challenges:
+
+1. **Customer retention:** identifying customers who are likely to leave before they cancel their service.
+2. **Prediction trade-offs:** missing a potential churner can be more expensive than sending an unnecessary retention offer.
+3. **Changing customer behaviour:** customer characteristics and service preferences can change over time, potentially affecting model performance.
+
+A useful churn prediction system should therefore do more than classify customers. It should help businesses prioritise retention actions based on estimated business costs.
+
+## 3. Solution Architecture
+
+The project follows this workflow:
+
+```text
+              IBM Telco Customer Dataset
+                         |
+                         v
+                 Data Ingestion
+                         |
+                         v
+                 Data Cleaning
+                         |
+                         v
+                Data Validation
+                         |
+                         v
+                Feature Engineering
+                         |
+                         v
+                  Model Training
+                         |
+             +-----------+-----------+
+             |                       |
+             v                       v
+      Logistic Regression          XGBoost
+             |                       |
+             +-----------+-----------+
+                         |
+                         v
+                 Model Evaluation
+                         |
+                         v
+              Cost-Based Threshold
+                    Selection
+                         |
+                         v
+                 MLflow Tracking
+                         |
+                         v
+                  Trained Model
+                         |
+                         v
+                  FastAPI Service
+                         |
+                         v
+               Customer Churn Prediction
+                         |
+                         v
+                  Data Drift Check
 ```
 
-## Usage
+**Supporting infrastructure:**
 
-Run each pipeline stage in order (all config-driven via `configs/base.yaml` -- no arguments required):
+- MLflow tracks model experiments, parameters and evaluation metrics.
+- FastAPI provides an interface for customer churn predictions.
+- Docker packages the application for consistent execution.
+- GitHub Actions automates testing and code quality checks.
 
-```bash
-# 1. Clean raw data
-python src/data/make_dataset.py
+## 4. Dataset
 
-# 2. Build features (encode, scale, split train/test)
-python src/features/build_features.py
+**Dataset:** IBM Telco Customer Churn dataset.
 
-# 3. Train models and select the cost-optimal threshold
-python src/models/train_model.py
+**Source:** [Kaggle – Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn)
 
-# 4. Predict on new customers
-python src/models/predict_model.py data/raw/new_customers.csv data/processed/predictions.csv
-```
+| Description | Value |
+|---|---:|
+| Total customers | 7,043 |
+| Features | 19 |
+| Target variable | Churn |
+| Problem type | Binary classification |
+| Churn rate | Approximately 27% |
+| Non-churn rate | Approximately 73% |
 
-Override any config default via CLI flags, e.g. `python src/models/train_model.py --cost-fn 1000 --cost-fp 20`.
+The dataset contains customer information such as:
 
-## Methodology
+- Contract type.
+- Customer tenure.
+- Monthly charges.
+- Total charges.
+- Internet service.
+- Payment method.
+- Customer churn status.
 
-1. **Cleaning:** convert `TotalCharges` to numeric, drop rows with missing values, drop the customer ID, encode the target as binary (skipped gracefully if `Churn` isn't present, e.g. for new customers being scored).
-2. **Feature engineering:** one-hot encode categorical variables, standardize numeric variables.
-3. **Modeling:** train Logistic Regression and XGBoost, both with class weighting to address the ~27% churn / 73% no-churn imbalance.
-4. **Threshold selection:** rather than using the default 0.5 cutoff, search thresholds and pick the one that **minimizes total expected cost** -- `(false negatives x cost of losing a customer) + (false positives x cost of a wasted offer)`.
-5. **Evaluation:** accuracy, precision, recall, F1, ROC-AUC, and total business cost on a held-out test set.
+### Data preparation
 
-## Results
+- Checked missing values and data quality.
+- Converted `TotalCharges` into numeric format.
+- Removed customer identifiers.
+- Analysed the distribution of churn and non-churn customers.
+- Encoded categorical variables.
+- Standardised numerical features.
+- Prepared training and testing datasets.
 
-At default cost assumptions ($500 per missed churner, $100 per wasted offer):
+## 5. Machine Learning
 
-| Model | Threshold | Accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|---|
-| Logistic Regression | 0.50 (default) | 80.4% | 64.9% | 57.0% | 60.7% | 0.836 |
-| **Logistic Regression** | **0.34 (cost-optimal)** | 65.2% | 42.8% | **91.2%** | 58.2% | 0.836 |
-| XGBoost | 0.50 (default) | 77.9% | 59.6% | 52.4% | 55.8% | 0.830 |
+Two classification algorithms were trained and compared:
 
-Logistic Regression outperforms XGBoost on this dataset -- a legitimate and common outcome given the dataset's relatively small size and largely linear relationships between features (tenure, contract type) and churn.
+- Logistic Regression.
+- XGBoost.
 
-Lowering the decision threshold to the cost-optimal value trades precision for a large recall gain, catching 91% of real churners instead of 57% -- a deliberate choice justified by the assumption that losing a customer is roughly 5x more costly than a wasted retention offer.
+Class weighting was used to address the imbalance between churn and non-churn customers.
 
-## Known Limitations
+### Business-cost-based threshold optimisation
 
-- Precision drops meaningfully at cost-optimal thresholds -- in practice, this means many "at risk" flags will be false alarms, which is only acceptable if the retention intervention itself is low-cost (e.g. an automated email, not a phone call).
-- Cost assumptions (`--cost-fn`, `--cost-fp`) are illustrative; real values should come from the business (average customer lifetime value, actual campaign costs).
-- Drift detection covers three numeric columns via simple z-score comparison; it does not cover categorical feature drift or more sophisticated distributional shift (e.g. KL divergence, PSI).
+Instead of relying only on the default classification threshold of 0.50, I implemented a cost-based threshold selection approach.
 
-## Roadmap / Future Work
+The approach considers two business costs:
 
-All originally planned items are complete:
+- **False Negative:** a customer leaves but the model fails to identify them as likely to churn.
+- **False Positive:** a customer is incorrectly identified as likely to churn, resulting in an unnecessary retention offer.
 
-- [x] Config-driven pipeline (read paths/params from `configs/base.yaml` instead of CLI args)
-- [x] Persistent file logging (not just console output)
-- [x] Experiment tracking (MLflow) to compare runs over time instead of overwriting `best_model.joblib`
-- [x] Input data validation/schema checks before prediction
-- [x] Lightweight API (FastAPI) to serve predictions instead of running scripts manually
-- [x] Drift monitoring for production deployment
+The objective is to minimise:
 
-Possible future extensions: categorical drift detection, automated retraining triggers, authentication on the API, a proper model registry.
+`Total Cost = (False Negatives × Cost of Lost Customer) + (False Positives × Cost of Retention Offer)`
 
-## Experiment Tracking
+Illustrative business-cost assumptions:
 
-Every training run is logged to MLflow (parameters, metrics, and the trained model artifact), so results are never silently overwritten and can be compared across runs.
+- Cost of a missed churner: $500.
+- Cost of an unnecessary retention offer: $100.
 
-View tracked runs in the browser:
+These values are configurable and should be validated against actual business data before real-world use.
+
+### Model evaluation results
+
+The following results were obtained on the held-out test dataset.
+
+| Model | Threshold | Accuracy | Precision | Recall | F1-score | ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.50 | 80.4% | 64.9% | 57.0% | 60.7% | 0.836 |
+| **Logistic Regression** | **0.34** | **65.2%** | **42.8%** | **91.2%** | **58.2%** | **0.836** |
+| XGBoost | 0.50 | 77.9% | 59.6% | 52.4% | 55.8% | 0.830 |
+
+### Key findings
+
+- Logistic Regression achieved the highest ROC-AUC among the evaluated models.
+- At the default threshold of 0.50, churn recall was 57%.
+- At the cost-optimised threshold of 0.34, recall increased to 91.2%.
+- The higher recall came with lower precision, increasing the number of customers incorrectly flagged as likely to churn.
+
+This demonstrates how changing a decision threshold can align model predictions with business priorities.
+
+## 6. Backend and API
+
+**FastAPI** provides an interface for generating customer churn predictions.
+
+The application supports:
+
+- Customer input validation.
+- Feature preparation for new customer records.
+- Churn probability prediction.
+- Classification using the selected decision threshold.
+- API health checks.
+- Clear validation errors for invalid inputs.
+
+The prediction pipeline uses the same feature preparation logic as the training workflow to maintain consistency between model development and inference.
+
+## 7. Experiment Tracking and Monitoring
+
+### MLflow experiment tracking
+
+MLflow is used to record model training experiments and compare results across runs.
+
+Tracked information includes:
+
+- Model parameters.
+- Selected model.
+- Decision thresholds.
+- Precision, recall and F1-score.
+- ROC-AUC.
+- Business-cost calculations.
+- Trained model artifacts.
+
+To launch the MLflow interface:
 
 ```bash
 python -m mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-Then open [http://127.0.0.1:5000](http://127.0.0.1:5000). Each run shows:
-- Parameters: `cost_fn`, `cost_fp`, `random_state`, selected best model
-- Metrics: recall, cost, and threshold for both Logistic Regression and XGBoost, at default and cost-optimal thresholds
-- Artifact: the saved `best_model`, linked to the exact run that produced it
+Open `http://127.0.0.1:5000` in your browser.
 
-`mlflow.db` (tracking database) is excluded from git -- it's local experiment history, not part of the codebase.
+### Data drift monitoring
 
-## Drift Monitoring
+The project implements a basic statistical drift detection mechanism.
 
-New prediction batches are automatically checked against the training data's statistical baseline (mean and standard deviation of `tenure`, `MonthlyCharges`, `TotalCharges`). If a column's mean shifts more than 2 standard deviations from the training baseline, it's flagged as drifted -- a signal that the model may be seeing customers unlike anything it was trained on, and its predictions should be treated with caution.
+Incoming customer data is compared against the training dataset baseline using:
 
-The baseline is computed once after training:
+- Tenure.
+- MonthlyCharges.
+- TotalCharges.
 
-```bash
-python -c "import sys; sys.path.append('src'); from monitoring import compute_baseline_stats; compute_baseline_stats('data/processed/churn_cleaned.csv')"
-```
+A feature is flagged when its mean shifts by more than two standard deviations from the training baseline.
 
-`predict_model.py` checks every batch against this baseline automatically and logs warnings for any drifted columns -- no extra steps needed at inference time.
+This provides an initial mechanism for identifying changes in incoming customer data.
 
-## Serving Predictions via API
+**Current limitation:** the implementation monitors three numerical features using mean and standard deviation comparisons. It does not yet cover categorical drift or advanced methods such as PSI.
 
-A FastAPI service exposes the trained model for real-time predictions on individual customers.
+## 8. Model Deployment
 
-Start the server:
+### FastAPI prediction service
+
+The trained model is exposed through a FastAPI application.
+
+Start the API:
 
 ```bash
 python -m uvicorn src.api:app --reload --port 8000
 ```
 
-Open the interactive docs at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) to try it directly in the browser.
+Access the interactive API documentation:
 
-Endpoints:
-- `GET /health` -- service and model-load status
-- `POST /predict` -- runs the same validation and feature preparation used in training, on a single customer record, and returns a churn probability + prediction
+`http://127.0.0.1:8000/docs`
 
-Invalid input (e.g. an unrecognized `Contract` value) returns a `422` with a clear validation error, rather than a server crash.
+### Available endpoints
 
-## Run with Docker
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Check API and model availability |
+| `POST /predict` | Generate a customer churn probability and prediction |
 
-The full pipeline runs in a 3-stage container (build -> test-gate -> minimal runtime), using a Chainguard minimal-CVE Python base image. Tests and lint checks run **inside the build itself** -- if they fail, the image is never produced.
+Invalid customer inputs, such as unrecognised contract categories, return clear validation errors instead of causing an application crash.
+
+## 9. Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Programming | Python |
+| Data processing | Pandas, NumPy |
+| Machine Learning | Scikit-learn, XGBoost |
+| Feature engineering | Pandas, One-Hot Encoding, StandardScaler |
+| API | FastAPI, Uvicorn |
+| Experiment tracking | MLflow |
+| Data monitoring | Statistical drift detection |
+| Deployment | Docker |
+| Testing | Pytest |
+| Code quality | Ruff |
+| CI/CD | GitHub Actions |
+| Configuration | YAML |
+
+## 10. Running the Project
+
+### Prerequisites
+
+- Python
+- Docker Desktop
+- Git
+
+### Create a virtual environment
+
+```bash
+python -m venv venv
+```
+
+Activate it on Windows PowerShell:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+### Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### Run the pipeline
+
+**Step 1 – Clean the dataset**
+
+```bash
+python src/data/make_dataset.py
+```
+
+**Step 2 – Build features**
+
+```bash
+python src/features/build_features.py
+```
+
+**Step 3 – Train and evaluate models**
+
+```bash
+python src/models/train_model.py
+```
+
+**Step 4 – Generate predictions**
+
+```bash
+python src/models/predict_model.py data/raw/new_customers.csv data/processed/predictions.csv
+```
+
+The pipeline is configured through `configs/base.yaml`. Supported command-line options can override configuration defaults, including business-cost assumptions.
+
+## 11. Docker and Continuous Integration
+
+### Docker deployment
+
+The project includes a multi-stage Docker build with separate build, testing and runtime stages.
+
+The build process includes test and lint checks before producing the final application image.
 
 Build the image:
 
@@ -156,23 +339,59 @@ Build the image:
 docker build -t churn-prediction:latest .
 ```
 
-Run it, mounting local folders so data, models, and logs persist back to your machine:
+Run the container:
 
 ```bash
 docker run --rm -v "${PWD}\data:/app/data" -v "${PWD}\models:/app/models" -v "${PWD}\logs:/app/logs" churn-prediction:latest
 ```
 
-(On macOS/Linux, use `$(pwd)` instead of `${PWD}`.)
+### Automated testing
 
-## Testing & CI
+Run the test suite:
 
 ```bash
 pytest tests/ -v
+```
+
+Run code quality checks:
+
+```bash
 ruff check src/
 ```
 
-Every push runs linting and the full test suite via GitHub Actions (`.github/workflows/ci.yml`), and again inside the Docker build's test stage.
+GitHub Actions runs automated linting and tests whenever code is pushed to the repository.
+
+## 12. Key Engineering Learnings
+
+Through this project, I worked on:
+
+- Building an end-to-end machine learning pipeline.
+- Handling imbalanced classification datasets.
+- Comparing Logistic Regression and XGBoost.
+- Applying feature encoding and standardisation.
+- Optimising decision thresholds using business costs.
+- Evaluating precision, recall, F1-score and ROC-AUC.
+- Tracking experiments using MLflow.
+- Validating customer data before inference.
+- Building a prediction API using FastAPI.
+- Implementing basic data drift monitoring.
+- Containerising an application using Docker.
+- Automating tests and code quality checks using GitHub Actions.
+
+## 13. Project Status and Future Improvements
+
+The core machine learning pipeline, cost-based threshold optimisation, experiment tracking, data validation, prediction API, basic drift monitoring and Docker workflow have been implemented.
+
+Further improvements include:
+
+- Implementing PSI-based and categorical feature drift monitoring.
+- Adding automated retraining triggers.
+- Introducing model versioning and a model registry.
+- Adding API authentication and access control.
+- Integrating customer retention campaign data.
+- Evaluating performance using new, time-based customer data.
+- Improving deployment security and production monitoring.
 
 ## License
 
-See [LICENSE](LICENSE).
+See the [LICENSE](LICENSE) file.
